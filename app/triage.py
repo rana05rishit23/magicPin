@@ -48,7 +48,10 @@ async def _build_action_for_trigger(
         customer = None
         if customer_id:
             customer = await store.get_context("customer", customer_id)
-            if customer and not has_customer_consent(customer, trg.get("kind", "")):
+            if not customer:
+                # Cannot verify customer consent or personalize outreach without CustomerContext
+                return None
+            if not has_customer_consent(customer, trg.get("kind", "")):
                 return None
         elif trg.get("scope") == "customer":
             # Customer-scoped trigger without valid customer context

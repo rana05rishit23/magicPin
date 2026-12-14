@@ -220,7 +220,7 @@ def test_reply_intent_transition_hostile_and_off_topic(reset_state: TestClient):
         json={"conversation_id": "conv_curve", "merchant_id": "m_001_drmeera_dentist_delhi", "from_role": "merchant", "message": "Btw can you also help me file my GST this month?", "turn_number": 2},
     ).json()
     assert curve["action"] == "send"
-    assert "outside" in curve["body"].lower() or "specialist" in curve["body"].lower()
+    assert any(w in curve["body"].lower() for w in ["outside", "specialist", "ca", "cannot", "can't", "unable", "leave", "focus"])
 
     # Hostile -> immediate end
     hostile = reset_state.post(

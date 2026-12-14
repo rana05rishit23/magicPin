@@ -431,9 +431,9 @@ HARD CONSTRAINTS (Violations get penalized):
 2. NO URLS OR LINKS: Never include http://, https://, or www links anywhere in the message body.
 3. NO INTERNAL JARGON: Never write raw system keys like 'ctr_below_peer_median', 'lapsed_soft', 'stale_posts', 'placeholder', 'trigger_id', or 'suppression_key'. Translate signals into plain business observations.
 4. TABOO WORDS FORBIDDEN: Never use any of {json.dumps(facts['vocab_taboo'])}.
-5. OFFER DISCIPLINE: Prefer specific service+price offers from verified offers/catalog over vague '10% off' discounts.
-6. SINGLE CLEAR CTA AT THE END: End with one concrete, low-friction call-to-action (curiosity, effort externalization like "Want me to draft it?", or binary Reply YES/CONFIRM). Never stack multiple unrelated CTAs.
-7. CONCISE WHATSAPP FORMAT: 2 to 4 crisp sentences. No "I hope you are doing well" fluff.
+5. SIGNAL FOCUS: Stay 100% focused on the trigger (`trigger_kind` + `digest_item` / `trigger_payload`). Do NOT mix unrelated promo offers into compliance, regulation, supply alert, or research digest messages unless directly tied to the trigger.
+6. EXACT CITATIONS & LOCALITY: Copy dates, source citations (e.g. "JIDA Oct 2026, p.14", "Dental Council of India circular 2026-11-04"), percentages, and exact numbers verbatim when present. Naturally weave in the merchant's locality or clinic/business name.
+7. SINGLE CLEAR CTA & ENGAGEMENT LEVER: Pair the key fact with curiosity, loss aversion, or effort-externalization ("Want me to send the 2-min checklist / draft the post?"), ending with ONE low-friction CTA. Keep to 2 to 4 crisp sentences without fluff.
 
 Return ONLY valid JSON with exact keys:
 {{
@@ -444,35 +444,67 @@ Return ONLY valid JSON with exact keys:
   "rationale": "<1-2 concise sentences explaining which verified facts and compulsion lever were used>"
 }}"""
 
-    verified_context = {
-        "salutation_to_use": facts["salutation"],
-        "merchant_name": facts["merchant_name"],
+    kind = facts["trigger_kind"]
+    promo_trigger_kinds = {
+        "perf_dip",
+        "perf_spike",
+        "festival_upcoming",
+        "competitor_opened",
+        "dormant_with_vera",
+        "winback_eligible",
+        "ipl_match_today",
+        "active_planning_intent",
+        "recall_due",
+        "customer_lapsed_soft",
+        "customer_lapsed_hard",
+    }
+
+    verified_context: Dict[str, Any] = {
+        "salutation": facts["salutation"],
+        "merchant": facts["merchant_name"],
         "locality": facts["locality"],
         "city": facts["city"],
         "verified_gbp": facts["verified_gbp"],
-        "subscription": facts["subscription"],
-        "performance_30d": facts["performance"],
-        "peer_benchmarks": facts["peer_stats"],
-        "peer_comparisons": facts["peer_comparisons"],
-        "deltas_7d": facts["delta_facts"],
-        "active_merchant_offers": facts["active_offers"],
-        "expired_merchant_offers": facts["expired_offers"],
-        "category_offer_catalog_examples": facts["catalog_offers"][:4],
-        "customer_aggregate": facts["customer_aggregate"],
-        "review_themes": facts["review_themes"],
-        "trigger_kind": facts["trigger_kind"],
-        "trigger_source": facts["trigger_source"],
-        "trigger_urgency": facts["trigger_urgency"],
+        "perf_30d": {
+            k: facts["performance"].get(k)
+            for k in ("views", "calls", "ctr", "leads", "delta_7d")
+            if facts["performance"].get(k) is not None
+        },
+        "trigger_kind": kind,
         "trigger_payload": facts["trigger_payload"],
-        "relevant_digest_item": facts["digest_item"],
-        "category_trends": facts["trend_signals"],
-        "seasonal_beats": facts["seasonal_beats"],
-        "customer_profile": facts["customer"],
     }
+    if kind in promo_trigger_kinds:
+        if facts["active_offers"]:
+            verified_context["active_offers"] = facts["active_offers"]
+        elif facts["catalog_offers"]:
+            verified_context["catalog_offers"] = facts["catalog_offers"][:2]
+    if kind in {"perf_dip", "perf_spike", "competitor_opened", "gbp_unverified"} and facts["peer_comparisons"]:
+        verified_context["peer_comparisons"] = facts["peer_comparisons"][:2]
+    if facts["customer_aggregate"] and kind in {"research_digest", "supply_alert", "seasonal_perf_dip", "dormant_with_vera", "winback_eligible"}:
+        verified_context["customer_aggregate"] = facts["customer_aggregate"]
+    if facts["digest_item"] and kind in {"research_digest", "regulation_change", "cde_opportunity", "supply_alert", "category_seasonal"}:
+        d = facts["digest_item"]
+        verified_context["digest_item"] = {
+            k: d.get(k) for k in ("title", "source", "trial_n", "summary", "actionable") if d.get(k) is not None
+        }
+    if facts["review_themes"] and kind in {"review_theme_emerged", "milestone_reached"}:
+        verified_context["review_themes"] = facts["review_themes"][:2]
+    if facts["trend_signals"] and kind in {"curious_ask_due", "festival_upcoming"}:
+        verified_context["trends"] = facts["trend_signals"][:2]
+    if facts["seasonal_beats"] and kind in {"festival_upcoming", "seasonal_perf_dip", "category_seasonal"}:
+        verified_context["seasonal"] = facts["seasonal_beats"][:1]
+    if facts["customer"]:
+        c = facts["customer"]
+        verified_context["customer"] = {
+            "identity": c.get("identity"),
+            "relationship": c.get("relationship"),
+            "state": c.get("state"),
+            "preferences": c.get("preferences"),
+        }
 
     user_prompt = (
-        "Compose the highest-compulsion WhatsApp message strictly grounded in this VERIFIED CONTEXT JSON.\n"
-        f"{json.dumps(verified_context, ensure_ascii=False, indent=2)}"
+        "Compose a high-compulsion WhatsApp message grounded strictly in this JSON:\n"
+        f"{json.dumps(verified_context, ensure_ascii=False, separators=(',', ':'))}"
     )
     return system_prompt, user_prompt
 

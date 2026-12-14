@@ -68,8 +68,10 @@ async def complete_json(
         return dict(_MEMO_CACHE[cache_key])
 
     models_to_try = [primary_model]
-    if settings.FALLBACK_MODEL and settings.FALLBACK_MODEL != primary_model:
+    if settings.FALLBACK_MODEL and settings.FALLBACK_MODEL not in models_to_try:
         models_to_try.append(settings.FALLBACK_MODEL)
+    if primary_model.startswith("groq/") and "groq/openai/gpt-oss-20b" not in models_to_try:
+        models_to_try.append("groq/openai/gpt-oss-20b")
 
     per_call_timeout = timeout_seconds or settings.LLM_TIMEOUT_SECONDS
     messages = [
@@ -82,15 +84,19 @@ async def complete_json(
             if api_key.startswith("mock-") or api_key.startswith("test-"):
                 continue
             try:
+                kwargs: Dict[str, Any] = {
+                    "model": model_name,
+                    "messages": messages,
+                    "api_key": api_key,
+                    "temperature": 0.0,
+                    "max_tokens": 450,
+                    "response_format": {"type": "json_object"},
+                }
+                if "gpt-oss" in model_name.lower():
+                    kwargs["reasoning_effort"] = "low"
+
                 resp = await asyncio.wait_for(
-                    litellm.acompletion(
-                        model=model_name,
-                        messages=messages,
-                        api_key=api_key,
-                        temperature=0.0,
-                        max_tokens=700,
-                        response_format={"type": "json_object"},
-                    ),
+                    litellm.acompletion(**kwargs),
                     timeout=per_call_timeout,
                 )
                 content = resp.choices[0].message.content or ""

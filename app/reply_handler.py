@@ -311,7 +311,7 @@ async def handle_reply(req: ReplyRequest) -> ReplyResponse:
 
 RULES:
 1. INTENT TRANSITION: If the merchant says YES, 'let's do it', 'what's next', 'go ahead', or asks to proceed/join/send, IMMEDIATELY switch to ACTION mode: say 'Done' / 'Sending' / 'Drafted', provide the concrete deliverable using verified facts, and ask for simple CONFIRM. NEVER ask another qualifying question (do NOT use 'would you', 'do you', 'can you tell', 'what if', or 'how about').
-2. OFF-TOPIC CURVEBALL: If they ask something unrelated (e.g., GST filing, ITR, personal tasks), decline politely in 1 short sentence ('I'll leave that to your specialist — outside what I handle here.') and steer straight back to their business/trigger.
+2. OFF-TOPIC CURVEBALL: If they ask something unrelated (e.g., GST filing, ITR, personal tasks), ALWAYS respond with action="send": decline politely in 1 short sentence ('I'll leave that to your specialist — outside what I handle here.') and steer straight back to their business/trigger.
 3. ZERO FABRICATION & NO URLs: Never invent offers/stats not in context; never include http/https links.
 4. NO REPETITION: Your body MUST be meaningfully different from `previous_bot_messages`.
 5. Keep to 2-4 concise sentences.
@@ -325,15 +325,15 @@ Respond ONLY in valid JSON:
   "rationale": "<short explanation of move>"
 }"""
 
-    usr_prompt = f"Produce the next move JSON for this reply state:\n{json.dumps(context_summary, ensure_ascii=False, indent=2)}"
+    usr_prompt = f"Produce the next move JSON for this reply state:\n{json.dumps(context_summary, ensure_ascii=False, separators=(',', ':'))}"
     llm_res = await complete_json(sys_prompt, usr_prompt, use_cache=False)
 
     if llm_res and llm_res.get("action") in {"send", "wait", "end"}:
         act = llm_res["action"]
-        if act == "end" and not action_intent:
+        if act == "end" and not action_intent and not off_topic:
             await store.update_conversation_after_reply(conv.conversation_id, action="end")
             return ReplyEndResponse(action="end", rationale=str(llm_res.get("rationale") or "Conversation complete."))
-        if act == "wait" and not action_intent:
+        if act == "wait" and not action_intent and not off_topic:
             ws = int(llm_res.get("wait_seconds") or 14400)
             await store.update_conversation_after_reply(conv.conversation_id, action="wait", wait_seconds=ws, now_dt=now_dt)
             return ReplyWaitResponse(action="wait", wait_seconds=ws, rationale=str(llm_res.get("rationale") or "Waiting per merchant cue."))
